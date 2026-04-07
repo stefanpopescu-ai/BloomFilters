@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Bloom Filter Vizualizator</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg:       #fafaf8;
+  --surface:  #ffffff;
+  --surface2: #f2f2ef;
+  --border:   #e0e0d8;
+  --text:     #1a1a16;
+  --text-dim: #8a8a80;
+  --accent:   #2d5be3;
+  --accent-s: #e8edfb;
+  --green:    #1a8a4a;
+  --green-s:  #e6f5ec;
+  --red:      #c42b2b;
+  --red-s:    #faeaea;
+  --amber:    #b85c00;
+  --amber-s:  #fef3e2;
+  --bit-off:  #e8e8e4;
+  --bit-on:   #2d5be3;
+  --bit-fp:   #c42b2b;
+  --bit-new:  #1a8a4a;
+  --shadow:   0 1px 3px rgba(0,0,0,0.08), 0 4px 16px rgba(0,0,0,0.04);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'IBM Plex Mono', monospace;
+  min-height: 100vh;
+}
+
+/* subtle dot grid */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: radial-gradient(circle, #c8c8c0 1px, transparent 1px);
+  background-size: 24px 24px;
+  opacity: 0.35;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.container {
+  position: relative; z-index: 1;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 28px 20px;
+}
+
+/* ── Header ── */
+header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 28px;
+  padding-bottom: 20px;
+  border-bottom: 2px solid var(--border);
+  gap: 20px;
+}
+
+.logo h1 {
+  font-family: 'Syne', sans-serif;
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  line-height: 1;
+}
+
+.logo h1 span { color: var(--accent); }
+
+.logo .sub {
+  font-size: 0.65rem;
+  color: var(--text-dim);
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+
+.header-stats {
+  display: flex;
+  gap: 20px;
+  flex-shrink: 0;
+}
+
+.stat {
+  text-align: right;
+  padding: 8px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+}
+
+.stat-val {
+  font-family: 'Syne', sans-serif;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--accent);
+  display: block;
+  line-height: 1;
+}
+
+.stat-label {
+  font-size: 0.6rem;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+}
+
+/* ── Controls ── */
+.controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ctrl-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+  overflow: hidden;
+}
+
+.ctrl-card::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 2px;
+}
+
+.ctrl-card.insert::after { background: var(--green); }
+.ctrl-card.search::after { background: var(--accent); }
+
+.ctrl-title {
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.3em;
+  font-weight: 600;
+}
+
+.ctrl-card.insert .ctrl-title { color: var(--green); }
+.ctrl-card.search .ctrl-title { color: var(--accent); }
+
+.ctrl-row { display: flex; gap: 8px; align-items: center; }
+
+input[type="text"] {
+  flex: 1;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.9rem;
+  padding: 8px 11px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+input[type="text"]:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(45,91,227,0.1);
+}
+
+input[type="number"] {
+  width: 70px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.9rem;
+  padding: 8px 8px;
+  outline: none;
+  -moz-appearance: textfield;
+  transition: border-color 0.15s;
+}
+
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
+input[type="number"]:focus { border-color: var(--accent); }
+
+button {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: none;
+  border-radius: 5px;
+  padding: 8px 16px;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+
+.btn-insert {
+  background: var(--green);
+  color: #fff;
+}
+.btn-insert:hover { filter: brightness(1.1); }
+
+.btn-search {
+  background: var(--accent);
+  color: #fff;
+}
+.btn-search:hover { filter: brightness(1.1); }
+
+.btn-ghost {
+  background: var(--surface2);
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+}
+.btn-ghost:hover { color: var(--text); border-color: var(--text-dim); }
+
+.btn-amber {
+  background: var(--amber);
+  color: #fff;
+}
+.btn-amber:hover { filter: brightness(1.1); }
+
+.btn-red {
+  background: var(--red);
+  color: #fff;
+}
+.btn-red:hover { filter: brightness(1.1); }
+
+.btn-sm { padding: 6px 11px; font-size: 0.67rem; }
+
+/* ── Config bar ── */
+.config-bar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.config-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.config-label {
+  font-size: 0.62rem;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  white-space: nowrap;
+}
+
+.config-val {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent);
+  min-width: 28px;
+}
+
+input[type="range"] {
+  width: 80px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.sep { width: 1px; height: 24px; background: var(--border); }
+
+/* ── Bit Array ── */
+.array-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface2);
+}
+
+.panel-title {
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.3em;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.array-scroll {
+  overflow-x: auto;
+  padding: 16px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.array-scroll::-webkit-scrollbar { height: 4px; }
+.array-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+#bitCanvas {
+  display: block;
+}
+
+/* ── Hash display ── */
+.hash-row {
+  display: flex;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+  min-height: 40px;
+  align-items: center;
+}
+
+.hash-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 20px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  animation: pillIn 0.2s ease;
+}
+
+@keyframes pillIn {
+  from { opacity: 0; transform: scale(0.85); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+.hash-pill.insert { background: var(--green-s); color: var(--green); }
+.hash-pill.search { background: var(--accent-s); color: var(--accent); }
+.hash-pill.fp     { background: var(--red-s); color: var(--red); }
+.hash-pill-label  { color: var(--text-dim); font-weight: 400; }
+
+/* ── Bottom row ── */
+.bottom-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.log-body {
+  height: 190px;
+  overflow-y: auto;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.log-entry {
+  font-size: 0.72rem;
+  line-height: 1.5;
+  display: flex;
+  gap: 10px;
+  animation: fadeIn 0.25s ease;
+  border-left: 2px solid transparent;
+  padding-left: 6px;
+}
+
+@keyframes fadeIn { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; } }
+
+.log-time  { color: var(--text-dim); flex-shrink: 0; }
+.log-ins   { border-color: var(--green); color: var(--green); }
+.log-found { border-color: var(--accent); color: var(--accent); }
+.log-miss  { border-color: var(--text-dim); color: var(--text-dim); }
+.log-fp    { border-color: var(--red); color: var(--red); }
+.log-info  { border-color: var(--border); color: var(--text-dim); }
+.log-warn  { border-color: var(--amber); color: var(--amber); }
+
+/* ── Info panel ── */
+.info-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 10px;
+  background: var(--surface2);
+  border-radius: 5px;
+  border: 1px solid var(--border);
+}
+
+.info-key { font-size: 0.68rem; color: var(--text-dim); }
+.info-val { font-size: 0.82rem; font-weight: 600; color: var(--text); }
+.info-val.accent { color: var(--accent); }
+.info-val.red    { color: var(--red); }
+.info-val.green  { color: var(--green); }
+
+/* ── FP demo result ── */
+.fp-result {
+  display: none;
+  margin-top: 8px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--red-s);
+  border: 1px solid #f0b0b0;
+  font-size: 0.78rem;
+  color: var(--red);
+  line-height: 1.6;
+  animation: fadeIn 0.3s ease;
+}
+
+.fp-result.visible { display: block; }
+.fp-word { font-weight: 700; font-size: 1rem; letter-spacing: 0.05em; }
+
+/* ── Legend ── */
+.legend {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.62rem;
+  color: var(--text-dim);
+}
+
+.legend-dot {
+  width: 10px; height: 10px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+/* ── Modal ── */
+.modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.45);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 100;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.modal-overlay.open { opacity: 1; pointer-events: all; }
+
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 28px;
+  max-width: 480px;
+  width: 90%;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.15);
+  transform: translateY(8px);
+  transition: transform 0.2s;
+}
+
+.modal-overlay.open .modal { transform: none; }
+
+.modal h3 {
+  font-family: 'Syne', sans-serif;
+  font-size: 1.2rem;
+  margin-bottom: 14px;
+  color: var(--text);
+}
+
+.modal p {
+  font-size: 0.78rem;
+  line-height: 1.75;
+  color: var(--text);
+  margin-bottom: 10px;
+}
+
+.modal .kv { color: var(--accent); font-weight: 600; }
+.modal .formula {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 8px 12px;
+  font-size: 0.78rem;
+  margin: 8px 0;
+  color: var(--text);
+  letter-spacing: 0.03em;
+}
+
+/* ── Tooltip ── */
+#tooltip {
+  position: fixed;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 0.68rem;
+  padding: 4px 8px;
+  border-radius: 4px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+  z-index: 200;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .controls, .bottom-row { grid-template-columns: 1fr; }
+  .header-stats { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <h1>Bloom<span>Filter</span></h1>
+      <div class="sub">Vizualizator · Structuri de Date Probabilistice</div>
+    </div>
+    <div class="header-stats">
+      <div class="stat">
+        <span class="stat-val" id="statInserted">0</span>
+        <span class="stat-label">Elemente</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val" id="statBitsSet">0</span>
+        <span class="stat-label">Biți setați</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val" id="statFPRate">0%</span>
+        <span class="stat-label">Rată FP est.</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Controls -->
+  <div class="controls">
+    <div class="ctrl-card insert">
+      <div class="ctrl-title">▲ Inserare</div>
+      <div class="ctrl-row">
+        <input type="text" id="insertVal" placeholder="cuvânt / element" maxlength="40"/>
+        <button class="btn-insert" onclick="doInsert()">INSEREAZĂ</button>
+      </div>
+      <div class="ctrl-row" style="gap:6px; flex-wrap:wrap;">
+        <button class="btn-ghost btn-sm" onclick="insertRandom()">Aleatoriu</button>
+        <button class="btn-ghost btn-sm" onclick="insertBulk()">Lot ×10</button>
+        <button class="btn-ghost btn-sm" onclick="insertDemoWords()">Demo cuvinte</button>
+        <button class="btn-red btn-sm" onclick="clearAll()">Reset</button>
+      </div>
+    </div>
+
+    <div class="ctrl-card search">
+      <div class="ctrl-title">◎ Căutare</div>
+      <div class="ctrl-row">
+        <input type="text" id="searchVal" placeholder="cuvânt / element" maxlength="40"/>
+        <button class="btn-search" onclick="doSearch()">CAUTĂ</button>
+      </div>
+      <div class="ctrl-row" style="gap:6px; flex-wrap:wrap;">
+        <button class="btn-amber btn-sm" onclick="findFalsePositive()">⚡ Generează False Positive</button>
+        <button class="btn-ghost btn-sm" onclick="showInfo()">? Info</button>
+      </div>
+      <div class="fp-result" id="fpResult">
+        <div>Cuvântul <span class="fp-word" id="fpWord">—</span> nu a fost inserat,</div>
+        <div>dar filtrul răspunde <strong>„probabil există"</strong> — False Positive!</div>
+        <div id="fpHashes" style="margin-top:4px; font-size:0.7rem; opacity:0.8;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Config bar -->
+  <div class="config-bar">
+    <span class="config-label">Dimensiune array (m):</span>
+    <input type="range" id="sizeRange" min="16" max="128" value="64" step="8" oninput="onConfigChange()"/>
+    <span class="config-val" id="sizeLabel">64</span>
+    <div class="sep"></div>
+    <span class="config-label">Funcții hash (k):</span>
+    <input type="range" id="hashRange" min="1" max="8" value="3" step="1" oninput="onConfigChange()"/>
+    <span class="config-val" id="hashLabel">3</span>
+    <div class="sep"></div>
+    <button class="btn-ghost btn-sm" onclick="exportPNG()">⬇ PNG</button>
+    <button class="btn-ghost btn-sm" onclick="exportJSON()">⬇ JSON</button>
+    <button class="btn-ghost btn-sm" onclick="importJSON()">⬆ JSON</button>
+    <input type="file" id="importFile" accept=".json" style="display:none" onchange="handleImport(event)"/>
+  </div>
+
+  <!-- Bit array panel -->
+  <div class="array-panel">
+    <div class="panel-header">
+      <span class="panel-title">Array de Biți</span>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:var(--bit-off); border:1px solid var(--border)"></div>0 (nesetat)</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--bit-on)"></div>1 (setat)</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--bit-new)"></div>Nou setat</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--bit-fp)"></div>False positive hit</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--amber)"></div>Căutat (miss pe 0)</div>
+      </div>
+    </div>
+    <div class="array-scroll">
+      <canvas id="bitCanvas"></canvas>
+    </div>
+    <div class="hash-row" id="hashRow">
+      <span style="font-size:0.65rem; color:var(--text-dim);">Efectuează o operație pentru a vedea pozițiile hash</span>
+    </div>
+  </div>
+
+  <!-- Bottom -->
+  <div class="bottom-row">
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">Jurnal Operații</span>
+        <button class="btn-ghost btn-sm" onclick="clearLog()">Șterge</button>
+      </div>
+      <div class="log-body" id="logBody"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">Statistici</span>
+      </div>
+      <div class="info-body" id="infoBody">
+        <div class="info-row"><span class="info-key">Dimensiune array (m)</span><span class="info-val accent" id="iM">64</span></div>
+        <div class="info-row"><span class="info-key">Funcții hash (k)</span><span class="info-val accent" id="iK">3</span></div>
+        <div class="info-row"><span class="info-key">Elemente inserate (n)</span><span class="info-val" id="iN">0</span></div>
+        <div class="info-row"><span class="info-key">Biți setați</span><span class="info-val" id="iBits">0</span></div>
+        <div class="info-row"><span class="info-key">Rată umplere</span><span class="info-val" id="iFill">0%</span></div>
+        <div class="info-row"><span class="info-key">FP rate estimată</span><span class="info-val red" id="iFP">0.00%</span></div>
+        <div class="info-row"><span class="info-key">FP rate teoretică</span><span class="info-val" id="iFPTheo">—</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Tooltip -->
+<div id="tooltip"></div>
+
+<!-- Info Modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <h3>Bloom Filter — Algoritm</h3>
+    <p>Un <span class="kv">Bloom Filter</span> este o structură de date probabilistică ce permite testarea apartenenței unui element la o mulțime, folosind un spațiu mult mai mic decât o mulțime clasică.</p>
+    <p><span class="kv">Structură:</span> Un array de <em>m</em> biți, inițializat cu 0, și <em>k</em> funcții hash independente.</p>
+    <p><span class="kv">Inserare:</span> Elementul este pasat prin cele <em>k</em> funcții hash, obținând <em>k</em> indici. Biții de la acei indici sunt setați la 1.</p>
+    <p><span class="kv">Căutare:</span> Se calculează cei <em>k</em> indici. Dacă toți biții corespunzători sunt 1 → „probabil există". Dacă cel puțin unul e 0 → „sigur nu există".</p>
+    <p><span class="kv">False Positive:</span> Posibil — un element care nu a fost inserat poate activa accidental toți biții necesari prin alte inserări. <span class="kv">False Negative:</span> Imposibil — un element inserat va găsi mereu biții săi setați.</p>
+    <div class="formula">FP rate ≈ (1 − e^(−kn/m))^k</div>
+    <p>Ștergerea nu este suportată — setarea unui bit la 0 ar putea afecta alte elemente.</p>
+    <button class="btn-ghost" style="width:100%; margin-top:8px;" onclick="closeModal()">Închide</button>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════
+//  HASH FUNCTIONS
+// ════════════════════════════════════════════════
+
+// Family of k hash functions derived from two base hashes (double hashing)
+function hashBase1(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = (h * 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+function hashBase2(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) {
+    h = (Math.imul(31, h) + str.charCodeAt(i)) >>> 0;
+  }
+  return h;
+}
+
+function getHashes(str, k, m) {
+  const h1 = hashBase1(str);
+  const h2 = hashBase2(str) | 1; // ensure odd
+  const positions = [];
+  for (let i = 0; i < k; i++) {
+    positions.push(((h1 + i * h2) >>> 0) % m);
+  }
+  return positions;
+}
+
+// ════════════════════════════════════════════════
+//  BLOOM FILTER
+// ════════════════════════════════════════════════
+
+class BloomFilter {
+  constructor(m = 64, k = 3) {
+    this.m = m;
+    this.k = k;
+    this.bits = new Uint8Array(m);
+    this.inserted = new Set(); // ground truth for FP detection
+    this.insertedCount = 0;
+  }
+
+  insert(str) {
+    const positions = getHashes(str, this.k, this.m);
+    const newlySet = [];
+    for (const p of positions) {
+      if (!this.bits[p]) newlySet.push(p);
+      this.bits[p] = 1;
+    }
+    if (!this.inserted.has(str)) {
+      this.inserted.add(str);
+      this.insertedCount++;
+    }
+    return { positions, newlySet };
+  }
+
+  query(str) {
+    const positions = getHashes(str, this.k, this.m);
+    const hit = positions.every(p => this.bits[p] === 1);
+    const actuallyIn = this.inserted.has(str);
+    return {
+      positions,
+      hit,          // filter says "probably yes"
+      actuallyIn,
+      falsePositive: hit && !actuallyIn,
+      trueNegative:  !hit && !actuallyIn,
+      truePositive:  hit && actuallyIn,
+    };
+  }
+
+  setBitsCount() {
+    return this.bits.reduce((s, b) => s + b, 0);
+  }
+
+  // Estimated FP rate from formula
+  fpRate() {
+    const n = this.insertedCount;
+    if (n === 0) return 0;
+    return Math.pow(1 - Math.exp(-this.k * n / this.m), this.k);
+  }
+
+  // Find a string that is a false positive
+  findFalsePositive(maxAttempts = 200000) {
+    const chars = 'abcdefghijklmnopqrstuvwxyz';
+    // Try random words of length 3-8
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const len = 3 + (attempt % 6);
+      let word = '';
+      for (let i = 0; i < len; i++) {
+        word += chars[Math.floor(Math.random() * chars.length)];
+      }
+      const res = this.query(word);
+      if (res.falsePositive) return word;
+    }
+    return null;
+  }
+
+  serialize() {
+    return {
+      m: this.m,
+      k: this.k,
+      bits: Array.from(this.bits),
+      inserted: Array.from(this.inserted),
+    };
+  }
+
+  static deserialize(data) {
+    const bf = new BloomFilter(data.m, data.k);
+    bf.bits = new Uint8Array(data.bits);
+    bf.inserted = new Set(data.inserted);
+    bf.insertedCount = bf.inserted.size;
+    return bf;
+  }
+}
+
+// ════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════
+
+let bf = new BloomFilter(64, 3);
+let opCount = 0;
+
+// Highlight state
+let highlightPositions = [];   // [{pos, type}] type: 'insert'|'found'|'miss'|'fp'|'new'
+let highlightTimer = null;
+
+const RANDOM_WORDS = [
+  'portocala','banana','strugure','capsuna','ananas','kiwi','mango','papaya',
+  'morcov','rosie','ardei','ceapa','usturoi','varza','salata','spanac',
+  'pisica','caine','pasare','peste','iepure','hamster','broasca','sarpe',
+  'carte','masa','scaun','fereastra','usa','podea','tavan','perete',
+  'soare','luna','stea','nor','ploaie','vant','zapada','furtuna',
+  'rosu','albastru','verde','galben','portocaliu','violet','roz','maro',
+  'unu','doi','trei','patru','cinci','sase','sapte','opt','noua','zece',
+];
+
+// ════════════════════════════════════════════════
+//  CANVAS
+// ════════════════════════════════════════════════
+
+const canvas = document.getElementById('bitCanvas');
+const ctx = canvas.getContext('2d');
+
+const BIT_W = 28;
+const BIT_H = 28;
+const BIT_GAP = 3;
+const BIT_PAD = 8;
+const BITS_PER_ROW_MAX = 32;
+
+function bitsPerRow() {
+  return Math.min(bf.m, BITS_PER_ROW_MAX);
+}
+
+function rows() {
+  return Math.ceil(bf.m / bitsPerRow());
+}
+
+function drawBitArray() {
+  const bpr = bitsPerRow();
+  const r = rows();
+  const W = BIT_PAD * 2 + bpr * (BIT_W + BIT_GAP) - BIT_GAP;
+  const H = BIT_PAD * 2 + r * (BIT_H + BIT_GAP + 14) - BIT_GAP;
+
+  canvas.width  = Math.max(W, canvas.parentElement.clientWidth - 32);
+  canvas.height = H;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  for (let i = 0; i < bf.m; i++) {
+    const row = Math.floor(i / bpr);
+    const col = i % bpr;
+    const x = BIT_PAD + col * (BIT_W + BIT_GAP);
+    const y = BIT_PAD + row * (BIT_H + BIT_GAP + 14);
+
+    // Determine color
+    let fill, stroke, textColor;
+    const hEntry = highlightPositions.find(h => h.pos === i);
+
+    if (hEntry) {
+      if (hEntry.type === 'new') {
+        fill = '#1a8a4a'; stroke = '#0f6035'; textColor = '#fff';
+      } else if (hEntry.type === 'fp') {
+        fill = '#c42b2b'; stroke = '#8b1e1e'; textColor = '#fff';
+      } else if (hEntry.type === 'found') {
+        fill = '#2d5be3'; stroke = '#1a3fa0'; textColor = '#fff';
+      } else if (hEntry.type === 'miss') {
+        fill = '#b85c00'; stroke = '#8a4400'; textColor = '#fff';
+      } else if (hEntry.type === 'insert') {
+        fill = '#1a8a4a'; stroke = '#0f6035'; textColor = '#fff';
+      }
+    } else if (bf.bits[i]) {
+      fill = '#2d5be3'; stroke = '#1a3fa0'; textColor = '#fff';
+    } else {
+      fill = '#e8e8e4'; stroke = '#d0d0c8'; textColor = '#9a9a90';
+    }
+
+    // Shadow for highlighted
+    if (hEntry) {
+      ctx.shadowColor = fill;
+      ctx.shadowBlur = 8;
+    }
+
+    roundRect(ctx, x, y, BIT_W, BIT_H, 4);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = hEntry ? 1.8 : 1;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Bit value
+    ctx.fillStyle = textColor;
+    ctx.font = `600 10px "IBM Plex Mono", monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(bf.bits[i] ? '1' : '0', x + BIT_W / 2, y + BIT_H / 2);
+
+    // Index label below
+    ctx.fillStyle = hEntry ? fill : '#b0b0a8';
+    ctx.font = `400 8px "IBM Plex Mono", monospace`;
+    ctx.fillText(String(i), x + BIT_W / 2, y + BIT_H + 6);
+  }
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+// ════════════════════════════════════════════════
+//  HASH PILLS
+// ════════════════════════════════════════════════
+
+function showHashPills(positions, label, type) {
+  const row = document.getElementById('hashRow');
+  row.innerHTML = `<span style="font-size:0.65rem;color:var(--text-dim);margin-right:4px;">${label}:</span>`;
+  for (const p of positions) {
+    const pill = document.createElement('span');
+    pill.className = `hash-pill ${type}`;
+    pill.innerHTML = `<span class="hash-pill-label">h→</span>${p}`;
+    row.appendChild(pill);
+  }
+}
+
+// ════════════════════════════════════════════════
+//  HIGHLIGHT ANIMATION
+// ════════════════════════════════════════════════
+
+function setHighlight(positions, type, duration = 2200) {
+  if (highlightTimer) clearTimeout(highlightTimer);
+  highlightPositions = positions.map(p => ({ pos: p, type }));
+  drawBitArray();
+  highlightTimer = setTimeout(() => {
+    highlightPositions = [];
+    drawBitArray();
+  }, duration);
+}
+
+// ════════════════════════════════════════════════
+//  OPERATIONS
+// ════════════════════════════════════════════════
+
+function doInsert() {
+  const v = document.getElementById('insertVal').value.trim();
+  if (!v) { logMsg('Introduceți un element', 'info'); return; }
+  const res = bf.insert(v);
+  opCount++;
+
+  // Newly set positions green, already set positions blue
+  highlightPositions = res.positions.map(p => ({
+    pos: p,
+    type: res.newlySet.includes(p) ? 'new' : 'insert'
+  }));
+  drawBitArray();
+  if (highlightTimer) clearTimeout(highlightTimer);
+  highlightTimer = setTimeout(() => { highlightPositions = []; drawBitArray(); }, 2200);
+
+  showHashPills(res.positions, `Inserare "${v}"`, 'insert');
+  logMsg(`Inserat "${v}" → biți [${res.positions.join(', ')}]`, 'ins');
+  document.getElementById('insertVal').value = '';
+  updateStats();
+  document.getElementById('fpResult').classList.remove('visible');
+}
+
+function doSearch() {
+  const v = document.getElementById('searchVal').value.trim();
+  if (!v) { logMsg('Introduceți un element', 'info'); return; }
+  const res = bf.query(v);
+  opCount++;
+
+  if (res.truePositive) {
+    setHighlight(res.positions, 'found');
+    showHashPills(res.positions, `Căutare "${v}"`, 'search');
+    logMsg(`"${v}" → GĂSIT (true positive) · biți [${res.positions.join(', ')}]`, 'found');
+  } else if (res.falsePositive) {
+    setHighlight(res.positions, 'fp');
+    showHashPills(res.positions, `Căutare "${v}"`, 'fp');
+    logMsg(`"${v}" → FALS POZITIV! Nu a fost inserat, dar filtrul zice DA · biți [${res.positions.join(', ')}]`, 'fp');
+  } else if (res.trueNegative) {
+    // Find which bit is 0
+    const missBit = res.positions.find(p => bf.bits[p] === 0);
+    setHighlight([missBit], 'miss', 2200);
+    showHashPills(res.positions, `Căutare "${v}"`, 'search');
+    logMsg(`"${v}" → NU EXISTĂ (true negative) · bitul ${missBit} = 0`, 'miss');
+  }
+
+  document.getElementById('searchVal').value = '';
+  updateStats();
+  document.getElementById('fpResult').classList.remove('visible');
+}
+
+function findFalsePositive() {
+  if (bf.insertedCount === 0) {
+    logMsg('Inserează cel puțin un element înainte de a genera un False Positive', 'warn');
+    return;
+  }
+
+  logMsg('Se caută un False Positive...', 'info');
+  // Run async so UI doesn't freeze
+  setTimeout(() => {
+    const word = bf.findFalsePositive();
+    if (!word) {
+      logMsg('Nu s-a găsit un False Positive (filtrul prea puțin umplut sau noroc prost). Încearcă după mai multe inserări.', 'warn');
+      return;
+    }
+
+    const res = bf.query(word);
+    setHighlight(res.positions, 'fp', 4000);
+    showHashPills(res.positions, `FP "${word}"`, 'fp');
+
+    document.getElementById('fpWord').textContent = `"${word}"`;
+    document.getElementById('fpHashes').textContent =
+      `Biții ${res.positions.join(', ')} sunt toți 1, dar cuvântul nu a fost inserat niciodată.`;
+    document.getElementById('fpResult').classList.add('visible');
+    document.getElementById('searchVal').value = word;
+
+    logMsg(`FALSE POSITIVE găsit: "${word}" · biți [${res.positions.join(', ')}]`, 'fp');
+    updateStats();
+  }, 30);
+}
+
+function insertRandom() {
+  const w = RANDOM_WORDS[Math.floor(Math.random() * RANDOM_WORDS.length)];
+  document.getElementById('insertVal').value = w;
+  doInsert();
+}
+
+function insertBulk() {
+  const shuffled = [...RANDOM_WORDS].sort(() => Math.random() - 0.5).slice(0, 10);
+  let inserted = 0;
+  for (const w of shuffled) {
+    bf.insert(w);
+    inserted++;
+  }
+  opCount++;
+  highlightPositions = [];
+  drawBitArray();
+  logMsg(`Lot inserat: ${shuffled.join(', ')}`, 'ins');
+  updateStats();
+  showHashPills([], '', 'insert');
+  document.getElementById('hashRow').innerHTML =
+    `<span style="font-size:0.65rem;color:var(--text-dim);">Lot de 10 elemente inserate</span>`;
+  document.getElementById('fpResult').classList.remove('visible');
+}
+
+function insertDemoWords() {
+  const demo = ['mere','pere','prune','cirese','visine','caise','piersici','nectarine','gutui','smochine'];
+  for (const w of demo) bf.insert(w);
+  opCount++;
+  highlightPositions = [];
+  drawBitArray();
+  logMsg(`Demo inserat: ${demo.join(', ')}`, 'ins');
+  updateStats();
+  document.getElementById('hashRow').innerHTML =
+    `<span style="font-size:0.65rem;color:var(--text-dim);">10 fructe inserate ca date demo</span>`;
+  document.getElementById('fpResult').classList.remove('visible');
+}
+
+function clearAll() {
+  const m = parseInt(document.getElementById('sizeRange').value);
+  const k = parseInt(document.getElementById('hashRange').value);
+  bf = new BloomFilter(m, k);
+  opCount = 0;
+  highlightPositions = [];
+  drawBitArray();
+  document.getElementById('hashRow').innerHTML =
+    `<span style="font-size:0.65rem;color:var(--text-dim);">Efectuează o operație pentru a vedea pozițiile hash</span>`;
+  document.getElementById('fpResult').classList.remove('visible');
+  logMsg('Bloom Filter resetat', 'info');
+  updateStats();
+}
+
+// ════════════════════════════════════════════════
+//  CONFIG
+// ════════════════════════════════════════════════
+
+function onConfigChange() {
+  const m = parseInt(document.getElementById('sizeRange').value);
+  const k = parseInt(document.getElementById('hashRange').value);
+  document.getElementById('sizeLabel').textContent = m;
+  document.getElementById('hashLabel').textContent = k;
+
+  // Rebuild filter preserving inserted elements
+  const oldInserted = Array.from(bf.inserted);
+  bf = new BloomFilter(m, k);
+  for (const w of oldInserted) bf.insert(w);
+  highlightPositions = [];
+  drawBitArray();
+  updateStats();
+  logMsg(`Config: m=${m}, k=${k} — filtrul reconstruit cu ${oldInserted.length} elemente`, 'info');
+}
+
+// ════════════════════════════════════════════════
+//  STATS
+// ════════════════════════════════════════════════
+
+function updateStats() {
+  const bits = bf.setBitsCount();
+  const fp = bf.fpRate();
+  const fill = bits / bf.m;
+
+  document.getElementById('statInserted').textContent = bf.insertedCount;
+  document.getElementById('statBitsSet').textContent = bits;
+  document.getElementById('statFPRate').textContent = (fp * 100).toFixed(1) + '%';
+
+  document.getElementById('iM').textContent = bf.m;
+  document.getElementById('iK').textContent = bf.k;
+  document.getElementById('iN').textContent = bf.insertedCount;
+  document.getElementById('iBits').textContent = bits;
+  document.getElementById('iFill').textContent = (fill * 100).toFixed(1) + '%';
+  document.getElementById('iFP').textContent = (fp * 100).toFixed(2) + '%';
+
+  // Theoretical optimal k
+  const kOpt = bf.m > 0 && bf.insertedCount > 0
+    ? Math.round((bf.m / bf.insertedCount) * Math.LN2)
+    : '—';
+  document.getElementById('iFPTheo').textContent =
+    kOpt !== '—' ? `k optim = ${kOpt}` : '—';
+}
+
+// ════════════════════════════════════════════════
+//  LOG
+// ════════════════════════════════════════════════
+
+function logMsg(msg, type) {
+  const body = document.getElementById('logBody');
+  const now = new Date();
+  const ts = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+  const el = document.createElement('div');
+  el.className = `log-entry log-${type}`;
+  el.innerHTML = `<span class="log-time">${ts}</span><span>${msg}</span>`;
+  body.appendChild(el);
+  body.scrollTop = body.scrollHeight;
+  while (body.children.length > 120) body.removeChild(body.firstChild);
+}
+
+function clearLog() {
+  document.getElementById('logBody').innerHTML = '';
+}
+
+// ════════════════════════════════════════════════
+//  EXPORT / IMPORT
+// ════════════════════════════════════════════════
+
+function exportJSON() {
+  const blob = new Blob([JSON.stringify(bf.serialize(), null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'bloomfilter.json';
+  a.click();
+  logMsg('Exportat JSON', 'info');
+}
+
+function importJSON() { document.getElementById('importFile').click(); }
+
+function handleImport(evt) {
+  const file = evt.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      bf = BloomFilter.deserialize(data);
+      document.getElementById('sizeRange').value = bf.m;
+      document.getElementById('hashRange').value = bf.k;
+      document.getElementById('sizeLabel').textContent = bf.m;
+      document.getElementById('hashLabel').textContent = bf.k;
+      highlightPositions = [];
+      drawBitArray();
+      updateStats();
+      logMsg(`Import reușit: m=${bf.m}, k=${bf.k}, ${bf.insertedCount} elemente`, 'info');
+    } catch { logMsg('Import eșuat — JSON invalid', 'fp'); }
+  };
+  reader.readAsText(file);
+  evt.target.value = '';
+}
+
+function exportPNG() {
+  const savedHL = highlightPositions;
+  highlightPositions = [];
+  drawBitArray();
+  canvas.toBlob(blob => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'bloomfilter.png';
+    a.click();
+    logMsg('Canvas exportat ca PNG', 'info');
+    highlightPositions = savedHL;
+    drawBitArray();
+  });
+}
+
+// ════════════════════════════════════════════════
+//  TOOLTIP on hover
+// ════════════════════════════════════════════════
+
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const my = (e.clientY - rect.top)  * (canvas.height / rect.height);
+  const bpr = bitsPerRow();
+  const tip = document.getElementById('tooltip');
+
+  let found = false;
+  for (let i = 0; i < bf.m; i++) {
+    const row = Math.floor(i / bpr);
+    const col = i % bpr;
+    const x = BIT_PAD + col * (BIT_W + BIT_GAP);
+    const y = BIT_PAD + row * (BIT_H + BIT_GAP + 14);
+    if (mx >= x && mx <= x + BIT_W && my >= y && my <= y + BIT_H) {
+      tip.textContent = `Bit ${i}: ${bf.bits[i] ? '1 (setat)' : '0 (liber)'}`;
+      tip.style.left = (e.clientX + 12) + 'px';
+      tip.style.top  = (e.clientY - 6) + 'px';
+      tip.style.opacity = '1';
+      found = true;
+      break;
+    }
+  }
+  if (!found) tip.style.opacity = '0';
+});
+
+canvas.addEventListener('mouseleave', () => {
+  document.getElementById('tooltip').style.opacity = '0';
+});
+
+// ════════════════════════════════════════════════
+//  MODAL
+// ════════════════════════════════════════════════
+
+function showInfo() { document.getElementById('modalOverlay').classList.add('open'); }
+function closeModal() { document.getElementById('modalOverlay').classList.remove('open'); }
+document.getElementById('modalOverlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('modalOverlay')) closeModal();
+});
+
+// ════════════════════════════════════════════════
+//  KEYBOARD
+// ════════════════════════════════════════════════
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'Escape') closeModal();
+  if (e.key === 'r' || e.key === 'R') insertRandom();
+});
+
+document.getElementById('insertVal').addEventListener('keydown', e => { if (e.key === 'Enter') doInsert(); });
+document.getElementById('searchVal').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+
+window.addEventListener('resize', () => drawBitArray());
+
+// ════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════
+
+drawBitArray();
+updateStats();
+
+// Seed with a few demo words so FP demo works out of the box
+['mere','pere','prune','cirese','visine'].forEach(w => bf.insert(w));
+drawBitArray();
+updateStats();
+
+logMsg('Bloom Filter inițializat (m=64, k=3)', 'info');
+logMsg('Demo: mere, pere, prune, cirese, visine inserate', 'ins');
+logMsg('Apasă R pentru inserare aleatoare · Enter funcționează pe câmpuri', 'info');
+</script>
+</body>
+</html>
